@@ -1,18 +1,21 @@
 'use strict';
-const { chromium } = require(
-  'C:/Users/daars/AppData/Roaming/npm/node_modules/@playwright/test/node_modules/playwright-core'
-);
+const { execSync } = require('child_process');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
 
-const CHROMIUM_EXE = 'C:\\Users\\daars\\AppData\\Local\\ms-playwright\\chromium-1223\\chrome-win64\\chrome.exe';
+// Resolve playwright-core from wherever npm's global modules live on this machine
+const npmGlobalRoot = execSync('npm root -g').toString().trim();
+const { chromium } = require(
+  path.join(npmGlobalRoot, '@playwright', 'test', 'node_modules', 'playwright-core')
+);
+
 const TIMESTAMP = Date.now();
 const SCREENSHOT_PATH = path.join(os.tmpdir(), `pw-screenshot-${TIMESTAMP}.png`);
 
 (async () => {
   const browser = await chromium.launch({
-    executablePath: CHROMIUM_EXE,
+    // Playwright resolves the Chromium binary it installed automatically — no hardcoded path needed
     headless: true,
   });
   const context = await browser.newContext({

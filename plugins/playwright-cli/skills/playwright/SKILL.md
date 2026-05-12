@@ -15,13 +15,10 @@ version: 0.1.0
 
 ## Environment Facts
 
-These constants are fixed — never re-discover them via shell commands.
-
-- **playwright-core path** (use forward slashes in `require()` — Node accepts them on Windows): `C:/Users/daars/AppData/Roaming/npm/node_modules/@playwright/test/node_modules/playwright-core`
-- **Chromium executable**: `C:\Users\daars\AppData\Local\ms-playwright\chromium-1223\chrome-win64\chrome.exe`
-- **Only Chromium is installed** — never attempt `firefox` or `webkit` launches; they will fail with ENOENT
-- **Temp dir**: `C:\Users\daars\AppData\Local\Temp\` (PowerShell: `$env:TEMP`)
-- **Script template**: read from `scripts/automation-template.cjs` in this skill directory before generating any task script
+- **playwright-core** is resolved at runtime from the global npm root via `npm root -g` — no hardcoded path needed (see template)
+- **Chromium binary** is resolved automatically by Playwright — omit `executablePath` in `chromium.launch()` and it finds its own installation
+- **Temp dir**: use `os.tmpdir()` (Node built-in) — works cross-platform without hardcoding
+- **Script template**: read from `scripts/automation-template.cjs` in this skill's directory before generating any task script
 
 ---
 
@@ -31,15 +28,15 @@ For every automation request, follow these steps in order:
 
 1. **Read the template** — use the Read tool to load `scripts/automation-template.cjs` from this skill's directory. Use it as the base for your task script.
 
-2. **Write a task script** — customize the template by replacing `// === TASK-SPECIFIC CODE HERE ===` with the automation logic. Write it to:
+2. **Write a task script** — customize the template by replacing `// === TASK-SPECIFIC CODE HERE ===` with the automation logic. Write it to the system temp directory:
    ```
-   C:\Users\daars\AppData\Local\Temp\pw-task-<Date.now()>.cjs
+   <os.tmpdir()>/pw-task-<Date.now()>.cjs
    ```
-   Use the Write tool. Never overwrite an earlier script — always include a fresh `Date.now()` timestamp.
+   Use the Write tool. Always include a fresh `Date.now()` timestamp to avoid collisions.
 
 3. **Execute** — run via Bash:
    ```
-   node "C:\Users\daars\AppData\Local\Temp\pw-task-<timestamp>.cjs"
+   node "<absolute-temp-path>/pw-task-<timestamp>.cjs"
    ```
    Set timeout to **60000 ms** (navigation-heavy tasks can take 15–30 s).
 
@@ -110,8 +107,8 @@ const context = await browser.newContext({
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `spawn chrome.exe ENOENT` | Wrong `executablePath` | Confirm it matches the hardcoded CHROMIUM_EXE constant |
-| `MODULE_NOT_FOUND playwright-core` | Wrong require path | Use forward-slash form: `C:/Users/daars/.../playwright-core` |
+| `Cannot find module ... playwright-core` | `@playwright/test` not installed globally | Run `npm install -g @playwright/test` then `npx playwright install chromium` |
+| `spawn ... chrome ENOENT` | Playwright browsers not installed | Run `npx playwright install chromium` |
 | `TimeoutError: waiting for selector` | Element absent or late | Switch to `waitUntil: 'networkidle'`; add `page.waitForSelector(sel, {timeout: 15000})` |
 | `Target page/context/browser closed` | Uncaught exception before `finally` | Check task code for thrown errors; the `finally` block handles `browser.close()` |
 | Empty `innerText` | JS not yet rendered | Add `page.waitForFunction(() => document.body.innerText.length > 100)` |
@@ -123,9 +120,10 @@ const context = await browser.newContext({
 These entries must be in `settings.local.json` for the workflow to run without prompts:
 
 ```json
-"Write(C:\\Users\\daars\\AppData\\Local\\Temp\\pw-task-*.cjs)",
+"Bash(npm root -g)",
+"Write(<tempdir>/pw-task-*.cjs)",
 "Bash(node *pw-task*.cjs)",
-"Write(C:\\Users\\daars\\AppData\\Local\\Temp\\pw-screenshot-*.png)"
+"Write(<tempdir>/pw-screenshot-*.png)"
 ```
 
-If running outside the `lumos-browser` project, add these to the relevant project's `settings.local.json` or to global `settings.json`.
+Replace `<tempdir>` with the absolute path returned by `os.tmpdir()` on your system (e.g. `C:\Users\you\AppData\Local\Temp` on Windows, `/tmp` on macOS/Linux).
